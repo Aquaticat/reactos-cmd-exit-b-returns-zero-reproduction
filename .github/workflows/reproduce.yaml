@@ -64,7 +64,7 @@ jobs:
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -serial none \
+            -boot order=cd -display none -serial none -parallel none \
             -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
             -chardev null,id=ch0 -device virtio-serial-pci \
             -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
@@ -74,7 +74,7 @@ jobs:
           qemu_pid=$!
           python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
-          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 300 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
