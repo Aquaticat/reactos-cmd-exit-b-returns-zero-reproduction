@@ -104,15 +104,9 @@ jobs:
           qemu_pid=$!
           python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
-          deadline=$((SECONDS + 300))
-          while [ $SECONDS -lt $deadline ]; do
-            if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-            if grep -Eaq 'done-marker-[A-Za-z0-9]' work/install.img; then
-              sleep 8
-              break
-            fi
-            sleep 2
-          done
+          if python3 scripts/poll_results.py work/install.img "$qemu_pid" 300; then
+            sleep 8
+          fi
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
