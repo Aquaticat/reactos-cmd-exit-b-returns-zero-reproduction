@@ -1,0 +1,89 @@
+name: Reproduce cmd /c file.cmd exit /b 7 status
+
+# Boots the pinned ReactOS 0.4.17-dev-1443-ga9f9b6b x64 MSVC debug nightly under
+# QEMU with KVM, installs it unattended, and runs a batch file ending with
+# `exit /b 7` through `cmd.exe /d /c <file>`.
+#
+# The setup and control steps must pass. The final asserting step is red when
+# the bug reproduces: ReactOS returns status 0 instead of 7.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    name: ReactOS 0.4.17-dev-1443-ga9f9b6b cmd exit /b 7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    env:
+      REACTOS_URL: https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z
+      REACTOS_SHA256: 40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7
+
+    steps:
+      - name: Check out this reproduction
+        uses: actions/checkout@v4
+
+      - name: Install QEMU and media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            qemu-system-x86 qemu-utils p7zip-full genisoimage dosfstools mtools
+
+      - name: Enable KVM access for the runner user
+        run: |
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          qemu-system-x86_64 --version | head -n 1
+
+      - name: Download and verify the pinned ReactOS nightly
+        run: |
+          mkdir -p work
+          curl -fSL --retry 3 -o work/reactos.7z "$REACTOS_URL"
+          echo "$REACTOS_SHA256  work/reactos.7z" | sha256sum --check -
+
+      - name: Prepare unattended boot ISO, test CD, and results disk
+        run: |
+          python3 scripts/prepare_iso.py work/reactos.7z work
+          genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso test-cd
+          truncate -s 16M work/results.img
+          mkfs.vfat -F 16 -n RCRESULT work/results.img
+          printf 'results\r\n' > work/RCRESULT.TXT
+          mcopy -i work/results.img work/RCRESULT.TXT ::RCRESULT.TXT
+          qemu-img create -f qcow2 work/install.qcow2 8G
+
+      - name: Boot ReactOS, install unattended, and run the command files
+        run: |
+          timeout --signal=TERM --kill-after=30 900 \
+            qemu-system-x86_64 \
+              -accel kvm -cpu host -machine pc -m 3072 -smp 2 \
+              -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
+              -drive file=work/results.img,format=raw,if=ide,index=1 \
+              -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+              -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
+              -boot order=cd -display none -serial none -monitor none -nic none
+          mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
+          cat work/RCRESULT.TXT
+
+      - name: "Check setup: guest reached first logon and wrote results"
+        run: |
+          cat work/RCRESULT.TXT
+          grep -F 'results-end' work/RCRESULT.TXT
+
+      - name: "Control: exit 5 returns 5, missing command returns 1, echo returns 0"
+        run: |
+          grep -F 'direct-exit=5' work/RCRESULT.TXT
+          grep -F 'direct-fail=1' work/RCRESULT.TXT
+          grep -F 'direct-ok=0' work/RCRESULT.TXT
+
+      - name: "Assert: cmd.exe /d /c file.cmd returns exit /b 7"
+        run: |
+          cat work/RCRESULT.TXT
+          grep -F 'direct-exit-b=7' work/RCRESULT.TXT
+          grep -F 'call-exit-b=7' work/RCRESULT.TXT
