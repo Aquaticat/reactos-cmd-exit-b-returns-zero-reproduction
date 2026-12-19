@@ -83,9 +83,10 @@ def main() -> None:
                 break
             payload = bytes(buffer[leader_pos + 16 : leader_pos + 16 + byte_count])
             trailing = buffer[leader_pos + 16 + byte_count]
-            del buffer[: leader_pos + 16 + byte_count + 1]
-            if trailing != TRAILING:
+            if trailing != TRAILING or (sum(payload) & 0xFFFFFFFF) != checksum:
+                del buffer[: leader_pos + 1]
                 continue
+            del buffer[: leader_pos + 16 + byte_count + 1]
             ack = struct.pack("<IHHII", 0x69696969, 4, 0, packet_id & ~0x800, 0)
             try:
                 connection.sendall(ack)

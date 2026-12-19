@@ -73,7 +73,7 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=cd -display none -monitor none -parallel none \
-            -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=off \
+            -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=on \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
@@ -161,7 +161,7 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=cd -display none -monitor none -parallel none \
-            -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=off \
+            -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=on \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
