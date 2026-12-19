@@ -28,7 +28,7 @@ jobs:
       REACTOS_ARCH: amd64
       QEMU_BIN: qemu-system-x86_64
       QEMU_CPU: Nehalem
-      QEMU_MEMORY: "1024"
+      QEMU_MEMORY: "2048"
       DISK_SIZE: 10G
       QEMU_EXTRA: -nic none
 
@@ -63,23 +63,34 @@ jobs:
           mformat -i work/results.img ::
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img work/RCRESULT.TXT ::
-          qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
+          truncate -s "$DISK_SIZE" work/install.img
 
-      - name: Boot ReactOS, install unattended, and run the command files
+      - name: Install ReactOS text setup unattended on a raw IDE disk
+        run: |
+          timeout --signal=TERM --kill-after=10 300 "$QEMU_BIN" \
+            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY" \
+            -serial none -nic none -vga std -display none -monitor none \
+            -drive file=work/install.img,format=raw,if=ide,index=0 \
+            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+            -boot order=c,once=d -no-reboot \
+            > work/install-qemu.log 2>&1
+
+      - name: Patch the installed boot menu to /NODEBUG
+        run: |
+          python3 scripts/patch_installed_loader.py work/install.img
+
+      - name: Boot installed ReactOS and run the command files
         run: |
           "$QEMU_BIN" \
-            -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
-            -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
+            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m 3072 \
+            -serial none -nic none -vga std -display none -monitor none \
+            -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
-            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off -serial file:work/serial.log -parallel none \
-            $QEMU_EXTRA \
-            > work/qemu-stdout.log 2> work/qemu-stderr.log &
+            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=2 \
+            -boot order=c \
+            > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
           qemu_pid=$!
-          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
-          monitor_pid=$!
-          deadline=$((SECONDS + 180))
+          deadline=$((SECONDS + 420))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
             if grep -Eaq 'done-marker-[A-Za-z0-9]' work/results.img; then
@@ -92,10 +103,7 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
-          wait "$monitor_pid" || true
-          cat work/qemu-stderr.log
-          wc -c work/serial.log || true
-          tail -c 500 work/serial.log | strings | tail -5 || true
+          cat work/boot-qemu-stderr.log
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
 
@@ -105,10 +113,10 @@ jobs:
         with:
           name: diagnostics-${{ github.job }}
           path: |
-            work/screen-*.png
-            work/serial.log
+            work/install-qemu.log
+            work/boot-qemu.log
+            work/boot-qemu-stderr.log
             work/RCRESULT.TXT
-            work/qemu-stderr.log
           if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
