@@ -67,12 +67,12 @@ jobs:
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -serial none -nic none \
-            -monitor unix:work/monitor.sock,server=on,wait=off \
+            -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
-          python3 scripts/monitor_qemu.py work/monitor.sock "$qemu_pid" work &
+          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
-          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 360 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
