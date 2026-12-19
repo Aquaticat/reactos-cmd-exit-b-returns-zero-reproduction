@@ -52,7 +52,8 @@ jobs:
         run: |
           python3 scripts/prepare_iso.py work/reactos.7z work
           genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso test-cd
-          mformat -i work/results.img -C ::
+          truncate -s 1440K work/results.img
+          mformat -i work/results.img ::
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img work/RCRESULT.TXT ::RCRESULT.TXT
           qemu-img create -f qcow2 work/install.qcow2 10G
