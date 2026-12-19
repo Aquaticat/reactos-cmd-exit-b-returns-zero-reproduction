@@ -69,7 +69,7 @@ jobs:
         run: |
           timeout --signal=TERM --kill-after=10 300 "$QEMU_BIN" \
             -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY" \
-            -serial none -nic none -vga std -display none -monitor none \
+            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=c,once=d -no-reboot \
@@ -83,7 +83,7 @@ jobs:
         run: |
           "$QEMU_BIN" \
             -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m 3072 \
-            -serial none -nic none -vga std -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
+            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
