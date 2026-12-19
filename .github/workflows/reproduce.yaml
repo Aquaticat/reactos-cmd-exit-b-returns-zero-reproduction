@@ -28,8 +28,8 @@ jobs:
       REACTOS_ARCH: amd64
       QEMU_BIN: qemu-system-x86_64
       QEMU_CPU: qemu64
-      QEMU_MEMORY: "2048"
-      DISK_SIZE: 20G
+      QEMU_MEMORY: "1024"
+      DISK_SIZE: 10G
       QEMU_EXTRA: -nic none
 
     steps:
@@ -73,11 +73,11 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -serial none -parallel none \
+            -boot order=cd -display none -monitor none -serial file:work/serial.log -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
-          deadline=$((SECONDS + 420))
+          deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
             if grep -Eaq 'done-marker-[A-Za-z0-9]' work/results.img; then
@@ -91,6 +91,8 @@ jobs:
             wait "$qemu_pid" || true
           fi
           cat work/qemu-stderr.log
+          wc -c work/serial.log || true
+          tail -c 500 work/serial.log | strings | tail -5 || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
 
@@ -167,11 +169,11 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -serial none -parallel none \
+            -boot order=cd -display none -monitor none -serial file:work/serial.log -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
-          deadline=$((SECONDS + 420))
+          deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
             if grep -Eaq 'done-marker-[A-Za-z0-9]' work/results.img; then
@@ -185,6 +187,8 @@ jobs:
             wait "$qemu_pid" || true
           fi
           cat work/qemu-stderr.log
+          wc -c work/serial.log || true
+          tail -c 500 work/serial.log | strings | tail -5 || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
 
