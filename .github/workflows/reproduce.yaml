@@ -27,7 +27,7 @@ jobs:
       REACTOS_SHA256: 40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7
       REACTOS_ARCH: amd64
       QEMU_BIN: qemu-system-x86_64
-      QEMU_CPU: qemu64
+      QEMU_CPU: Nehalem
       QEMU_MEMORY: "1024"
       DISK_SIZE: 10G
       QEMU_EXTRA: -nic none
