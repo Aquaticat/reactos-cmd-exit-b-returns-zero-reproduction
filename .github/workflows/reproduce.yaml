@@ -64,7 +64,11 @@ jobs:
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -serial file:work/serial.log -nic none \
+            -boot order=cd -display none -serial none \
+            -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
+            -chardev null,id=ch0 -device virtio-serial-pci \
+            -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
+            -usb -device usb-tablet \
             -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
