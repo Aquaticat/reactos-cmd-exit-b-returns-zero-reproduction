@@ -1,49 +1,7 @@
 @echo off
-set OUT=A:\RCRESULT.TXT
-set TESTS=%~d0
+set OUT=C:\RCRESULT.TXT
+set TESTS=C:
 set CMD=%SystemRoot%\system32\cmd.exe
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-if exist "%OUT%" goto run
-ping -n 2 127.0.0.1 > nul
-exit /b 90
-:run
 echo results-start > "%OUT%"
 %CMD% /d /c %TESTS%\EXITB.CMD
 set RC=%errorlevel%

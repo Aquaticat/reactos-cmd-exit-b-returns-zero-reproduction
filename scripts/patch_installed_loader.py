@@ -28,9 +28,10 @@ MENU = "\r\n".join(
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: patch_installed_loader.py <install-disk.raw>")
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: patch_installed_loader.py <install-disk.raw> <case-files-dir>")
     disk = Path(sys.argv[1]).resolve()
+    case_files = Path(sys.argv[2]).resolve()
     with disk.open("rb") as handle:
         mbr = handle.read(512)
     if len(mbr) != 512 or mbr[510:512] != b"\x55\xaa":
@@ -60,7 +61,9 @@ def main() -> None:
     )
     if "/NODEBUG" not in check.stdout:
         raise SystemExit("mtype did not read back the /NODEBUG menu")
-    print("patched C:\\freeldr.ini with /NODEBUG")
+    for source in sorted(case_files.glob("*.CMD")):
+        subprocess.run(["mcopy", "-o", "-i", target, str(source), f"::/{source.name}"], check=True)
+    print("patched C:\\freeldr.ini with /NODEBUG and copied test files")
 
 
 if __name__ == "__main__":
