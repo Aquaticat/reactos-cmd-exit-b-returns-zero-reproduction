@@ -52,18 +52,17 @@ jobs:
         run: |
           python3 scripts/prepare_iso.py work/reactos.7z work
           genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso test-cd
-          truncate -s 16M work/results.img
-          mkfs.vfat -F 16 -n RCRESULT work/results.img
+          mformat -i work/results.img -C ::
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img work/RCRESULT.TXT ::RCRESULT.TXT
-          qemu-img create -f qcow2 work/install.qcow2 8G
+          qemu-img create -f qcow2 work/install.qcow2 10G
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
           qemu-system-x86_64 \
             -accel kvm -cpu host -machine pc -m 2048 -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=ide,index=1 \
+            -fda work/results.img \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -serial none -nic none \
@@ -72,7 +71,7 @@ jobs:
           qemu_pid=$!
           python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
-          timeout 360 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 300 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true

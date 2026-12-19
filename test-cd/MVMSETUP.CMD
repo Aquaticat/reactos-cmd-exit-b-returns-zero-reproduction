@@ -1,9 +1,8 @@
 @echo off
-set OUT=
+set OUT=A:\RCRESULT.TXT
 set TESTS=%~d0
 set CMD=%SystemRoot%\system32\cmd.exe
-for %%d in (C D E F G H) do if exist %%d:\RCRESULT.TXT set OUT=%%d:\RCRESULT.TXT
-if "%OUT%"=="" exit /b 90
+if not exist "%OUT%" exit /b 90
 echo results-start > "%OUT%"
 %CMD% /d /c %TESTS%\EXITB.CMD
 set RC=%errorlevel%
