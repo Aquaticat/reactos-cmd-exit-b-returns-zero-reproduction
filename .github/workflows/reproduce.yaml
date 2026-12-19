@@ -73,10 +73,12 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -serial file:work/serial.log -parallel none \
+            -boot order=cd -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off -serial file:work/serial.log -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
+          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
+          monitor_pid=$!
           deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
@@ -90,11 +92,24 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
+          wait "$monitor_pid" || true
           cat work/qemu-stderr.log
           wc -c work/serial.log || true
           tail -c 500 work/serial.log | strings | tail -5 || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ github.job }}
+          path: |
+            work/screen-*.png
+            work/serial.log
+            work/RCRESULT.TXT
+            work/qemu-stderr.log
+          if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
         run: |
@@ -169,10 +184,12 @@ jobs:
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -serial file:work/serial.log -parallel none \
+            -boot order=cd -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off -serial file:work/serial.log -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
+          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
+          monitor_pid=$!
           deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
@@ -186,11 +203,24 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
+          wait "$monitor_pid" || true
           cat work/qemu-stderr.log
           wc -c work/serial.log || true
           tail -c 500 work/serial.log | strings | tail -5 || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ github.job }}
+          path: |
+            work/screen-*.png
+            work/serial.log
+            work/RCRESULT.TXT
+            work/qemu-stderr.log
+          if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
         run: |
