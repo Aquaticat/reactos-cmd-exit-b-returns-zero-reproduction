@@ -5,8 +5,9 @@ name: Reproduce cmd /c file.cmd exit /b 7 status
 # `exit /b 7`, `exit 5`, and a failing command through `cmd.exe /d /c <file>`.
 # Setup and control steps must pass. The final asserting step is red when the
 # bug reproduces: ReactOS returns status 0 instead of 7. The x64 nightly job
-# uses QEMU TCG because KVM on a nested AMD runner stopped it in an unrelated
-# ntoskrnl.exe assertion; the i386 release job stays on KVM.
+# uses QEMU TCG in a QEMU 11 container because KVM on a nested AMD runner
+# stopped it in an unrelated ntoskrnl.exe assertion; the i386 release job
+# stays on KVM.
 
 on:
   push:
@@ -37,6 +38,7 @@ jobs:
             install_timeout: "900"
             boot_timeout: "900"
             job_timeout: 45
+            docker_device_args: ""
           - label: 0.4.16 release i386
             url: https://github.com/reactos/reactos/releases/download/0.4.16-release/ReactOS-0.4.16-i386.zip
             sha256: e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a
@@ -50,6 +52,7 @@ jobs:
             install_timeout: "300"
             boot_timeout: "300"
             job_timeout: 25
+            docker_device_args: "--device /dev/kvm"
 
     env:
       REACTOS_URL: ${{ matrix.url }}
@@ -63,15 +66,11 @@ jobs:
       DISK_SIZE: ${{ matrix.disk_size }}
       INSTALL_TIMEOUT: ${{ matrix.install_timeout }}
       BOOT_TIMEOUT: ${{ matrix.boot_timeout }}
+      DOCKER_DEVICE_ARGS: ${{ matrix.docker_device_args }}
 
     steps:
       - name: Check out this reproduction
         uses: actions/checkout@v4
-
-      - name: Install QEMU and disk tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full mtools
 
       - name: Log runner CPU and loaded KVM module
         run: |
@@ -85,7 +84,6 @@ jobs:
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
-          "$QEMU_BIN" --version | head -n 1
 
       - name: Download and verify the pinned ReactOS build
         run: |
@@ -93,44 +91,59 @@ jobs:
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
+      - name: Build the QEMU 11 container image
+        run: |
+          docker build -t reactos-repro .
+          docker run --rm reactos-repro "$QEMU_BIN" --version | head -n 1
+
       - name: Prepare unattended boot ISO and raw install disk
         run: |
-          python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
+          docker run --rm -v "$PWD:/workspace" -w /workspace reactos-repro \
+            python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
           truncate -s "$DISK_SIZE" work/install.img
 
       - name: Install ReactOS text setup unattended on the raw IDE disk
         run: |
-          timeout --signal=TERM --kill-after=10 "$INSTALL_TIMEOUT" "$QEMU_BIN" \
-            -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_INSTALL" \
-            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
-            -drive file=work/install.img,format=raw,if=ide,index=0 \
-            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=c,once=d -no-reboot \
-            > work/install-qemu.log 2>&1
+          docker run --rm $DOCKER_DEVICE_ARGS \
+            -e QEMU_BIN -e QEMU_CPU -e QEMU_ACCEL -e QEMU_MEMORY_INSTALL -e INSTALL_TIMEOUT \
+            -v "$PWD:/workspace" -w /workspace reactos-repro bash -euo pipefail -c '
+              timeout --signal=TERM --kill-after=10 "$INSTALL_TIMEOUT" "$QEMU_BIN" \
+                -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_INSTALL" \
+                -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
+                -drive file=work/install.img,format=raw,if=ide,index=0 \
+                -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+                -boot order=c,once=d -no-reboot \
+                > work/install-qemu.log 2>&1
+            '
 
       - name: Patch the installed boot menu to /NODEBUG and copy test files
         run: |
-          python3 scripts/patch_installed_loader.py work/install.img case-files
+          docker run --rm -v "$PWD:/workspace" -w /workspace reactos-repro \
+            python3 scripts/patch_installed_loader.py work/install.img case-files
 
       - name: Boot installed ReactOS and run the command files
         run: |
-          "$QEMU_BIN" \
-            -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
-            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
-            -drive file=work/install.img,format=raw,if=ide,index=0 \
-            -boot order=c \
-            > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
-          qemu_pid=$!
-          if python3 scripts/poll_results.py work/install.img "$qemu_pid" "$BOOT_TIMEOUT"; then
-            sleep 8
-          fi
-          if kill -0 "$qemu_pid" 2>/dev/null; then
-            kill "$qemu_pid"
-            wait "$qemu_pid" || true
-          fi
-          cat work/boot-qemu-stderr.log
-          python3 scripts/read_results.py work/install.img work/RCRESULT.TXT
-          cat work/RCRESULT.TXT
+          docker run --rm $DOCKER_DEVICE_ARGS \
+            -e QEMU_BIN -e QEMU_CPU -e QEMU_ACCEL -e QEMU_MEMORY_BOOT -e BOOT_TIMEOUT \
+            -v "$PWD:/workspace" -w /workspace reactos-repro bash -euo pipefail -c '
+              "$QEMU_BIN" \
+                -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
+                -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
+                -drive file=work/install.img,format=raw,if=ide,index=0 \
+                -boot order=c \
+                > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
+              qemu_pid=$!
+              if python3 scripts/poll_results.py work/install.img "$qemu_pid" "$BOOT_TIMEOUT"; then
+                sleep 8
+              fi
+              if kill -0 "$qemu_pid" 2>/dev/null; then
+                kill "$qemu_pid"
+                wait "$qemu_pid" || true
+              fi
+              cat work/boot-qemu-stderr.log
+              python3 scripts/read_results.py work/install.img work/RCRESULT.TXT
+              cat work/RCRESULT.TXT
+            '
 
       - name: "Check setup: guest reached first logon and wrote results"
         run: |

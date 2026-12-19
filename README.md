@@ -21,10 +21,12 @@ prepared for ReactOS Jira (project CORE, Shell component, cmd module).
 ## What the workflow does
 
 The GitHub Actions workflow `Reproduce cmd /c file.cmd exit /b 7 status` runs
-two jobs on `ubuntu-26.04`: the nightly x64 debug build under QEMU TCG, because
-KVM on the AMD EPYC GitHub runner nested under Hyper-V booted the packaged
-nightly into an unrelated `ntoskrnl.exe` assertion, and the `0.4.16-release`
-i386 build under KVM. Each job logs the runner CPU and loaded KVM module and:
+two jobs on `ubuntu-26.04`: the nightly x64 debug build under QEMU 11.1.4 TCG,
+because KVM on the AMD EPYC GitHub runner nested under Hyper-V booted the
+packaged nightly into an unrelated `ntoskrnl.exe` assertion, and the
+`0.4.16-release` i386 build under KVM. The workflow builds the `Dockerfile`
+image (Arch Linux with QEMU 11.1.4, `7z`, `mtools`, and Python 3) and runs the
+QEMU commands inside it. Each job logs the runner CPU and loaded KVM module and:
 
 1. Downloads its pinned archive and checks it by SHA-256.
 2. Patches the boot ISO's `freeldr.ini` and `amd64/unattend.inf` or
@@ -49,8 +51,9 @@ setup and controls pass.
 
 ## Run locally
 
-Requires Linux with QEMU, `7z`, `mtools`, `qemu-img`, Python 3, `curl`, and
-`sha256sum`; the nightly commands below use TCG, while KVM needs `/dev/kvm`:
+Requires Linux with QEMU 11.1.4, `7z`, `mtools`, `qemu-img`, Python 3, `curl`,
+and `sha256sum`; the nightly commands below use TCG, while KVM needs `/dev/kvm`.
+The workflow runs the same commands inside the `Dockerfile` container:
 
 ```sh
 mkdir -p work
