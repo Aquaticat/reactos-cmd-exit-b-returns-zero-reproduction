@@ -83,7 +83,7 @@ jobs:
         run: |
           "$QEMU_BIN" \
             -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m 3072 \
-            -serial none -nic none -vga std -display none -monitor none \
+            -serial none -nic none -vga std -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
@@ -91,6 +91,8 @@ jobs:
             -boot order=c \
             > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
           qemu_pid=$!
+          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
+          monitor_pid=$!
           deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
@@ -104,6 +106,7 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
+          wait "$monitor_pid" || true
           cat work/boot-qemu-stderr.log
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
@@ -114,6 +117,7 @@ jobs:
         with:
           name: diagnostics-${{ github.job }}
           path: |
+            work/screen-*.png
             work/install-qemu.log
             work/boot-qemu.log
             work/boot-qemu-stderr.log
