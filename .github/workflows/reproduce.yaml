@@ -17,7 +17,7 @@ permissions:
 jobs:
   reproduce:
     name: ReactOS 0.4.17-dev-1443-ga9f9b6b cmd exit /b 7
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
 
     env:
@@ -55,7 +55,7 @@ jobs:
           mformat -i work/results.img ::
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img test-cd/MVMSETUP.CMD test-cd/EXITB.CMD test-cd/EXIT5.CMD test-cd/FAIL.CMD test-cd/OK.CMD work/RCRESULT.TXT ::
-          qemu-img create -f qcow2 work/install.qcow2 10G
+          qemu-img create -f qcow2 work/install.qcow2 20G
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
@@ -74,7 +74,7 @@ jobs:
           qemu_pid=$!
           python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
-          timeout 300 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
