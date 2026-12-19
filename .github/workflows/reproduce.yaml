@@ -50,7 +50,7 @@ jobs:
 
       - name: Prepare unattended boot ISO, test CD, and results disk
         run: |
-          python3 scripts/prepare_iso.py work/reactos.7z work
+          python3 scripts/prepare_iso.py work/reactos.7z work amd64
           truncate -s 1440K work/results.img
           mformat -i work/results.img ::
           printf 'results\r\n' > work/RCRESULT.TXT
@@ -60,7 +60,7 @@ jobs:
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
           qemu-system-x86_64 \
-            -accel kvm -cpu host -machine pc -m 2048 -smp 1 \
+            -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \

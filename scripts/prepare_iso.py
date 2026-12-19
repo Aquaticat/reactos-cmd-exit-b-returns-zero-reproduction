@@ -59,10 +59,7 @@ UNATTEND_INF = "\r\n".join(
     ]
 )
 
-REPLACEMENTS = {
-    "freeldr.ini": FREELOADER_INI,
-    "amd64/unattend.inf": UNATTEND_INF,
-}
+UNATTEND_PATHS = {"amd64": "amd64/unattend.inf", "i386": "i386/unattend.inf"}
 
 
 def extract(archive: Path, destination: Path, members: list[str] | None = None) -> None:
@@ -91,10 +88,14 @@ def padded_bytes(text: str, length: int, name: str) -> bytes:
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: prepare_iso.py <reactos-nightly.7z> <work-directory>")
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: prepare_iso.py <reactos-archive> <work-directory> <amd64|i386>")
     archive = Path(sys.argv[1]).resolve()
     work = Path(sys.argv[2]).resolve()
+    arch = sys.argv[3]
+    if arch not in UNATTEND_PATHS:
+        raise SystemExit(f"unsupported architecture: {arch}")
+    replacements = {"freeldr.ini": FREELOADER_INI, UNATTEND_PATHS[arch]: UNATTEND_INF}
     work.mkdir(parents=True, exist_ok=True)
 
     unpacked = work / "bootcd-unpacked"
@@ -102,11 +103,11 @@ def main() -> None:
     iso_path = next(unpacked.glob("*.iso"))
 
     originals = work / "bootcd-originals"
-    extract(iso_path, originals, list(REPLACEMENTS))
+    extract(iso_path, originals, list(replacements))
 
     iso_bytes = iso_path.read_bytes()
     with iso_path.open("r+b") as handle:
-        for name, text in REPLACEMENTS.items():
+        for name, text in replacements.items():
             original = (originals / name).read_bytes()
             replacement = padded_bytes(text, len(original), name)
             handle.seek(only_offset(iso_bytes, original, name))
