@@ -26,7 +26,9 @@ because KVM on the AMD EPYC GitHub runner nested under Hyper-V booted the
 packaged nightly into an unrelated `ntoskrnl.exe` assertion, and the
 `0.4.16-release` i386 build under KVM. The workflow builds the `Dockerfile`
 image (Arch Linux with QEMU 11.1.4, `7z`, `mtools`, and Python 3) and runs the
-QEMU commands inside it. Each job logs the runner CPU and loaded KVM module and:
+QEMU commands inside it, because the hosted runner's QEMU 10.2.1 TCG boot did
+not reach first logon within 900 seconds. Each job logs the runner CPU and
+loaded KVM module and:
 
 1. Downloads its pinned archive and checks it by SHA-256.
 2. Patches the boot ISO's `freeldr.ini` and `amd64/unattend.inf` or
