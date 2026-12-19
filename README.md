@@ -29,10 +29,10 @@ jobs on `ubuntu-26.04` with KVM access: the nightly x64 debug build and the
    `i386/unattend.inf` in place, so setup installs unattended to the first IDE
    disk with no key pressed.
 3. Builds a small test CD holding `MVMSETUP.CMD` and the command files under
-   test, and a 16 MB FAT16 disk image holding a precreated `RCRESULT.TXT`.
+   test, and a 1.44 MB floppy image holding a precreated `RCRESULT.TXT`.
 4. Boots the patched ISO under QEMU with `-accel kvm`, installs ReactOS, and at
    first logon runs the command files through `cmd.exe /d /c <file>`, writing
-   each observed status to `RCRESULT.TXT` on the results disk, then shuts the guest down.
+   each observed status to `A:\RCRESULT.TXT`, then shuts the guest down.
 5. Fails on the final asserting step when the statuses do not match the expected
    Windows behaviour.
 
@@ -49,7 +49,7 @@ setup and controls pass.
 
 ## Run locally
 
-Requires Linux with `/dev/kvm`, QEMU, `7z`, `genisoimage`, `mkfs.vfat`, `mtools`, `qemu-img`, Python 3,
+Requires Linux with `/dev/kvm`, QEMU, `7z`, `genisoimage`, `mtools`, `qemu-img`, Python 3,
 `curl`, and `sha256sum`:
 
 ```sh
@@ -58,8 +58,8 @@ curl -fSL -o work/reactos.7z https://iso.reactos.org/bootcd/reactos-bootcd-0.4.1
 echo '40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7  work/reactos.7z' | sha256sum --check -
 python3 scripts/prepare_iso.py work/reactos.7z work amd64
 genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso case-files
-truncate -s 16M work/results.img
-mkfs.vfat -F 16 -n RCRESULT work/results.img
+truncate -s 1440K work/results.img
+mformat -i work/results.img ::
 printf 'results\r\n' > work/RCRESULT.TXT
 mcopy -i work/results.img work/RCRESULT.TXT ::
 qemu-img create -f qcow2 work/install.qcow2 20G
@@ -69,7 +69,7 @@ until [ -f "$XDG_RUNTIME_DIR/qemu-serial.sock.ready" ]; do sleep 0.1; done
 qemu-system-x86_64 \
   -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
   -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-  -drive file=work/results.img,format=raw,if=ide,index=1 \
+  -drive file=work/results.img,format=raw,if=floppy \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
   -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
   -boot order=cd -display none -monitor none -parallel none \
