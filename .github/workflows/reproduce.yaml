@@ -60,16 +60,39 @@ jobs:
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
-          timeout --signal=TERM --kill-after=30 900 \
-            qemu-system-x86_64 \
-              -accel kvm -cpu host -machine pc -m 3072 -smp 2 \
-              -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-              -drive file=work/results.img,format=raw,if=ide,index=1 \
-              -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-              -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-              -boot order=cd -display none -serial none -monitor none -nic none
-          mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
-          cat work/RCRESULT.TXT
+          qemu-system-x86_64 \
+            -accel kvm -cpu host -machine pc -m 2048 -smp 1 \
+            -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
+            -drive file=work/results.img,format=raw,if=ide,index=1 \
+            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
+            -boot order=cd -display none -serial none -nic none \
+            -monitor unix:work/monitor.sock,server=on,wait=off \
+            > work/qemu-stdout.log 2> work/qemu-stderr.log &
+          qemu_pid=$!
+          python3 scripts/monitor_qemu.py work/monitor.sock "$qemu_pid" work &
+          monitor_pid=$!
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
+          if kill -0 "$qemu_pid" 2>/dev/null; then
+            kill "$qemu_pid"
+            wait "$qemu_pid" || true
+          fi
+          wait "$monitor_pid" || true
+          cat work/qemu-stderr.log
+          mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT || true
+          cat work/RCRESULT.TXT || true
+
+      - name: Upload diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-diagnostics
+          path: |
+            work/screen-*.png
+            work/monitor.log
+            work/RCRESULT.TXT
+            work/qemu-stderr.log
+          if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
         run: |
