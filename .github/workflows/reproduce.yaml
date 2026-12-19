@@ -86,11 +86,12 @@ jobs:
             -serial none -nic none -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
-            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=2 \
+            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=c \
             > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
           qemu_pid=$!
-          deadline=$((SECONDS + 420))
+          deadline=$((SECONDS + 180))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
             if grep -Eaq 'done-marker-[A-Za-z0-9]' work/results.img; then
