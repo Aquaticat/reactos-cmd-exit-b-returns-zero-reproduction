@@ -64,7 +64,7 @@ jobs:
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -serial none -parallel none \
+            -boot order=cd -display none -serial unix:"$RUNNER_TEMP/qemu-serial.sock",server=on,wait=off -parallel none \
             -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
             -chardev null,id=ch0 -device virtio-serial-pci \
             -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
@@ -74,12 +74,15 @@ jobs:
           qemu_pid=$!
           python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
           monitor_pid=$!
+          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" "$qemu_pid" work/kd-text.log &
+          kd_pid=$!
           timeout 300 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
           wait "$monitor_pid" || true
+          wait "$kd_pid" || true
           cat work/qemu-stderr.log
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT || true
           cat work/RCRESULT.TXT || true
@@ -94,7 +97,7 @@ jobs:
             work/monitor.log
             work/RCRESULT.TXT
             work/qemu-stderr.log
-            work/serial.log
+            work/kd-text.log
           if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"

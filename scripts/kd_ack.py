@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Answer ReactOS KD packets on a QEMU serial socket and log their text."""
+
+import os
+from pathlib import Path
+import re
+import socket
+import struct
+import sys
+import time
+
+PACKET_LEADER = b"0000"
+CONTROL_LEADER = b"iiii"
+TRAILING = 0xAA
+
+
+def main() -> None:
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: kd_ack.py <serial.sock> <qemu-pid> <log-file>")
+    sock_path = Path(sys.argv[1]).resolve()
+    qemu_pid = int(sys.argv[2])
+    log_path = Path(sys.argv[3]).resolve()
+
+    deadline = time.monotonic() + 30
+    while not sock_path.exists():
+        if time.monotonic() > deadline:
+            log_path.write_text("serial socket never appeared\n")
+            return
+        time.sleep(0.2)
+
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(1)
+    connection.connect(str(sock_path))
+    connection.setblocking(False)
+    buffer = bytearray()
+    log_lines: list[str] = []
+    packets = 0
+    started = time.monotonic()
+    while time.monotonic() - started < 330:
+        try:
+            os.kill(qemu_pid, 0)
+        except OSError:
+            break
+        try:
+            data = connection.recv(65536)
+            if not data:
+                break
+            buffer.extend(data)
+        except BlockingIOError:
+            pass
+        except OSError:
+            break
+
+        while True:
+            leader_pos = -1
+            for candidate in (PACKET_LEADER, CONTROL_LEADER):
+                found = buffer.find(candidate)
+                if found != -1 and (leader_pos == -1 or found < leader_pos):
+                    leader_pos = found
+            if leader_pos == -1:
+                if len(buffer) > 4:
+                    del buffer[:-4]
+                break
+            if len(buffer) < leader_pos + 16:
+                break
+            header = bytes(buffer[leader_pos : leader_pos + 16])
+            leader, packet_type, byte_count, packet_id, checksum = struct.unpack("<IHHII", header)
+            if leader == 0x69696969:
+                del buffer[: leader_pos + 16]
+                continue
+            if len(buffer) < leader_pos + 16 + byte_count + 1:
+                break
+            payload = bytes(buffer[leader_pos + 16 : leader_pos + 16 + byte_count])
+            trailing = buffer[leader_pos + 16 + byte_count]
+            del buffer[: leader_pos + 16 + byte_count + 1]
+            if trailing != TRAILING:
+                continue
+            ack = struct.pack("<IHHII", 0x69696969, 4, 0, packet_id & ~0x800, 0)
+            try:
+                connection.sendall(ack)
+            except OSError:
+                break
+            packets += 1
+            text = re.findall(rb"[ -~\r\n\t]{4,}", payload)
+            for chunk in text:
+                log_lines.append(chunk.decode("latin1"))
+            if len(log_lines) > 4000:
+                del log_lines[:2000]
+            log_path.write_text(
+                "".join(log_lines) + f"\n[packets acked: {packets}]\n"
+            )
+        time.sleep(0.005)
+    log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
+    connection.close()
+
+
+if __name__ == "__main__":
+    main()
