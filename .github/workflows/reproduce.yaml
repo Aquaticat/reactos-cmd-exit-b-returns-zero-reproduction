@@ -4,7 +4,9 @@ name: Reproduce cmd /c file.cmd exit /b 7 status
 # installed boot menu to /NODEBUG, boots it, and runs command files ending with
 # `exit /b 7`, `exit 5`, and a failing command through `cmd.exe /d /c <file>`.
 # Setup and control steps must pass. The final asserting step is red when the
-# bug reproduces: ReactOS returns status 0 instead of 7.
+# bug reproduces: ReactOS returns status 0 instead of 7. The x64 nightly job
+# uses QEMU TCG because KVM on a nested AMD runner stopped it in an unrelated
+# ntoskrnl.exe assertion; the i386 release job stays on KVM.
 
 on:
   push:
@@ -17,7 +19,7 @@ jobs:
   reproduce:
     name: ReactOS ${{ matrix.label }} cmd exit /b 7
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.job_timeout }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,18 +30,26 @@ jobs:
             arch: amd64
             qemu_bin: qemu-system-x86_64
             qemu_cpu: Nehalem
+            qemu_accel: tcg
             memory_install: "2048"
             memory_boot: "3072"
             disk_size: 10G
+            install_timeout: "900"
+            boot_timeout: "900"
+            job_timeout: 45
           - label: 0.4.16 release i386
             url: https://github.com/reactos/reactos/releases/download/0.4.16-release/ReactOS-0.4.16-i386.zip
             sha256: e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a
             arch: i386
             qemu_bin: qemu-system-i386
             qemu_cpu: qemu32
+            qemu_accel: kvm
             memory_install: "1024"
             memory_boot: "1024"
             disk_size: 10G
+            install_timeout: "300"
+            boot_timeout: "300"
+            job_timeout: 25
 
     env:
       REACTOS_URL: ${{ matrix.url }}
@@ -47,9 +57,12 @@ jobs:
       REACTOS_ARCH: ${{ matrix.arch }}
       QEMU_BIN: ${{ matrix.qemu_bin }}
       QEMU_CPU: ${{ matrix.qemu_cpu }}
+      QEMU_ACCEL: ${{ matrix.qemu_accel }}
       QEMU_MEMORY_INSTALL: ${{ matrix.memory_install }}
       QEMU_MEMORY_BOOT: ${{ matrix.memory_boot }}
       DISK_SIZE: ${{ matrix.disk_size }}
+      INSTALL_TIMEOUT: ${{ matrix.install_timeout }}
+      BOOT_TIMEOUT: ${{ matrix.boot_timeout }}
 
     steps:
       - name: Check out this reproduction
@@ -60,7 +73,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full mtools
 
+      - name: Log runner CPU and loaded KVM module
+        run: |
+          lscpu
+          lsmod | grep -E '^kvm(_intel|_amd)?\b' || true
+
       - name: Enable KVM access for the runner user
+        if: matrix.qemu_accel == 'kvm'
         run: |
           ls -l /dev/kvm
           sudo chmod 666 /dev/kvm
@@ -81,8 +100,8 @@ jobs:
 
       - name: Install ReactOS text setup unattended on the raw IDE disk
         run: |
-          timeout --signal=TERM --kill-after=10 300 "$QEMU_BIN" \
-            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_INSTALL" \
+          timeout --signal=TERM --kill-after=10 "$INSTALL_TIMEOUT" "$QEMU_BIN" \
+            -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_INSTALL" \
             -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
@@ -96,13 +115,13 @@ jobs:
       - name: Boot installed ReactOS and run the command files
         run: |
           "$QEMU_BIN" \
-            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
+            -nodefaults -machine "pc,accel=$QEMU_ACCEL" -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
             -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -boot order=c \
             > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
           qemu_pid=$!
-          if python3 scripts/poll_results.py work/install.img "$qemu_pid" 300; then
+          if python3 scripts/poll_results.py work/install.img "$qemu_pid" "$BOOT_TIMEOUT"; then
             sleep 8
           fi
           if kill -0 "$qemu_pid" 2>/dev/null; then
