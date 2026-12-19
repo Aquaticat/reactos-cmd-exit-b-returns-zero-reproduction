@@ -1,5 +1,5 @@
 @echo off
-set OUT=A:\RCRESULT.TXT
+set OUT=%~d0\RCRESULT.TXT
 set TESTS=%~d0
 set CMD=%SystemRoot%\system32\cmd.exe
 if not exist "%OUT%" exit /b 90

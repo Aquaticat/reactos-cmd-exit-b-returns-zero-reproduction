@@ -40,7 +40,7 @@ jobs:
       - name: Install QEMU and media tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full mtools
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full dosfstools mtools
 
       - name: Enable KVM access for the runner user
         run: |
@@ -56,13 +56,13 @@ jobs:
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
-      - name: Prepare unattended boot ISO, test floppy, and results floppy
+      - name: Prepare unattended boot ISO and results disk
         run: |
           python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
-          truncate -s 1440K work/results.img
-          mformat -i work/results.img ::
+          truncate -s 16M work/results.img
+          mkfs.vfat -F 16 -n RCRESULT work/results.img
           printf 'results\r\n' > work/RCRESULT.TXT
-          mcopy -i work/results.img floppy/MVMSETUP.CMD floppy/EXITB.CMD floppy/EXIT5.CMD floppy/FAIL.CMD floppy/OK.CMD work/RCRESULT.TXT ::
+          mcopy -i work/results.img case-files/MVMSETUP.CMD case-files/EXITB.CMD case-files/EXIT5.CMD case-files/FAIL.CMD case-files/OK.CMD work/RCRESULT.TXT ::
           qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
 
       - name: Boot ReactOS, install unattended, and run the command files
@@ -77,14 +77,22 @@ jobs:
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=floppy \
+            -drive file=work/results.img,format=raw,if=ide,index=1 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=cd -display none -monitor none -parallel none \
             -serial "unix:$RUNNER_TEMP/qemu-serial.sock" \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
-          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
+          deadline=$((SECONDS + 420))
+          while [ $SECONDS -lt $deadline ]; do
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+            if grep -aq 'results-end' work/results.img; then
+              sleep 2
+              break
+            fi
+            sleep 2
+          done
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
@@ -133,7 +141,7 @@ jobs:
       - name: Install QEMU and media tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full mtools
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full dosfstools mtools
 
       - name: Enable KVM access for the runner user
         run: |
@@ -149,13 +157,13 @@ jobs:
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
-      - name: Prepare unattended boot ISO, test floppy, and results floppy
+      - name: Prepare unattended boot ISO and results disk
         run: |
           python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
-          truncate -s 1440K work/results.img
-          mformat -i work/results.img ::
+          truncate -s 16M work/results.img
+          mkfs.vfat -F 16 -n RCRESULT work/results.img
           printf 'results\r\n' > work/RCRESULT.TXT
-          mcopy -i work/results.img floppy/MVMSETUP.CMD floppy/EXITB.CMD floppy/EXIT5.CMD floppy/FAIL.CMD floppy/OK.CMD work/RCRESULT.TXT ::
+          mcopy -i work/results.img case-files/MVMSETUP.CMD case-files/EXITB.CMD case-files/EXIT5.CMD case-files/FAIL.CMD case-files/OK.CMD work/RCRESULT.TXT ::
           qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
 
       - name: Boot ReactOS, install unattended, and run the command files
@@ -170,14 +178,22 @@ jobs:
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=floppy \
+            -drive file=work/results.img,format=raw,if=ide,index=1 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=cd -display none -monitor none -parallel none \
             -serial "unix:$RUNNER_TEMP/qemu-serial.sock" \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
-          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
+          deadline=$((SECONDS + 420))
+          while [ $SECONDS -lt $deadline ]; do
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
+            if grep -aq 'results-end' work/results.img; then
+              sleep 2
+              break
+            fi
+            sleep 2
+          done
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
