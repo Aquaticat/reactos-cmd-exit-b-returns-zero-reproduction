@@ -37,7 +37,7 @@ def main() -> None:
     packets = 0
     remote_id = 0x80800000
     started = time.monotonic()
-    while time.monotonic() - started < 330:
+    while time.monotonic() - started < 900:
         try:
             os.kill(qemu_pid, 0)
         except OSError:

@@ -1,9 +1,6 @@
 # ReactOS cmd /c file.cmd exit /b 7 status reproduction
 
-Reproduces one defect in ReactOS's `cmd.exe` on nightly build
-`0.4.17-dev-1443-ga9f9b6b`
-(commit `a9f9b6b3564265852255ed984eca1db303a785bb`,
-`reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg`):
+Reproduces one defect in ReactOS's `cmd.exe`:
 
 `cmd.exe /d /c <file>` returns status 0 when the command file ends with
 `exit /b 7`, where Windows returns 7.
@@ -12,58 +9,76 @@ This repository supports the upstream report titled
 "cmd: `cmd /c file.cmd` returns 0 when the batch file ends with `exit /b 7`"
 prepared for ReactOS Jira (project CORE, Shell component, cmd module).
 
-## Pinned input
+## Pinned inputs
 
-- URL: <https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z>
-- SHA-256: `40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7`
+- ReactOS nightly `0.4.17-dev-1443-ga9f9b6b`, commit `a9f9b6b3564265852255ed984eca1db303a785bb`:
+  <https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z>
+  SHA-256 `40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7`
+- ReactOS `0.4.16-release` i386:
+  <https://github.com/reactos/reactos/releases/download/0.4.16-release/ReactOS-0.4.16-i386.zip>
+  SHA-256 `e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a`
 
 ## What the workflow does
 
-The GitHub Actions workflow `Reproduce cmd /c file.cmd exit /b 7 status` runs on
-`ubuntu-24.04` with KVM access:
+The GitHub Actions workflow `Reproduce cmd /c file.cmd exit /b 7 status` runs two
+jobs on `ubuntu-26.04` with KVM access: the nightly x64 debug build and the
+`0.4.16-release` i386 build. Each job:
 
-1. Downloads and checks the pinned ReactOS nightly archive by SHA-256.
-2. Patches the boot ISO's `freeldr.ini` and `amd64/unattend.inf` in place so
-   setup installs unattended to the first disk, with no key pressed.
-3. Builds a small ISO with `MVMSETUP.CMD` and four command files, plus a FAT
-   results disk holding `RCRESULT.TXT`.
-4. Boots the patched ISO under QEMU with `-accel kvm -cpu host`, installs
-   ReactOS, and at first logon runs the command files through
-   `cmd.exe /d /c <file>`, writing each observed status to `RCRESULT.TXT`, then
-   shuts the guest down.
+1. Downloads its pinned archive and checks it by SHA-256.
+2. Patches the boot ISO's `freeldr.ini` and `amd64/unattend.inf` or
+   `i386/unattend.inf` in place, so setup installs unattended to the first IDE
+   disk with no key pressed.
+3. Builds a 1.44 MB floppy image holding `MVMSETUP.CMD`, the command files
+   under test, and a precreated `RCRESULT.TXT`.
+4. Boots the patched ISO under QEMU with `-accel kvm`, installs ReactOS, and at
+   first logon runs the command files through `cmd.exe /d /c <file>`, writing
+   each observed status to `A:\RCRESULT.TXT`, then shuts the guest down.
 5. Fails on the final asserting step when the statuses do not match the expected
    Windows behaviour.
 
+The nightly debug build's installed boot menu defaults to `/DEBUG` on COM1. In
+this bare QEMU setup, booting it without a debugger on COM1 hit a kernel
+`STATUS_ASSERTION_FAILURE`; `scripts/kd_ack.py` answers KD packets on the
+serial socket and continues the boot, so the build reaches first logon.
+
 The control step expects `exit 5` to return 5, a missing command to return 1, and
 a file that echoes to return 0. The asserting step expects `exit /b 7` to return
-7, both when run directly as `cmd.exe /d /c EXITB.CMD` and as
-`cmd.exe /d /c call EXITB.CMD`. On the affected build the direct and `call` cases
-return 0, so the asserting step is red while setup and controls pass.
+7, both as `cmd.exe /d /c EXITB.CMD` and as `cmd.exe /d /c call EXITB.CMD`. On
+the affected builds those two cases return 0, so the asserting step is red while
+setup and controls pass.
 
 ## Run locally
 
-Requires Linux with `/dev/kvm`, QEMU, `7z`, `genisoimage`, `dosfstools`, `mtools`,
-Python 3, `curl`, and `sha256sum`:
+Requires Linux with `/dev/kvm`, QEMU, `7z`, `mtools`, `qemu-img`, Python 3,
+`curl`, and `sha256sum`:
 
 ```sh
 mkdir -p work
 curl -fSL -o work/reactos.7z https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z
 echo '40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7  work/reactos.7z' | sha256sum --check -
-python3 scripts/prepare_iso.py work/reactos.7z work
-genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso test-cd
-truncate -s 16M work/results.img
-mkfs.vfat -F 16 -n RCRESULT work/results.img
+python3 scripts/prepare_iso.py work/reactos.7z work amd64
+truncate -s 1440K work/results.img
+mformat -i work/results.img ::
 printf 'results\r\n' > work/RCRESULT.TXT
-mcopy -i work/results.img work/RCRESULT.TXT ::RCRESULT.TXT
-qemu-img create -f qcow2 work/install.qcow2 8G
-timeout --signal=TERM --kill-after=30 900 \
-  qemu-system-x86_64 \
-    -accel kvm -cpu host -machine pc -m 3072 -smp 2 \
-    -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-    -drive file=work/results.img,format=raw,if=ide,index=1 \
-    -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-    -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-    -boot order=cd -display none -serial none -monitor none -nic none
+mcopy -i work/results.img floppy/MVMSETUP.CMD floppy/EXITB.CMD floppy/EXIT5.CMD floppy/FAIL.CMD floppy/OK.CMD work/RCRESULT.TXT ::
+qemu-img create -f qcow2 work/install.qcow2 20G
+qemu-system-x86_64 \
+  -accel kvm -cpu qemu64 -machine pc,usb=off,acpi=on -m 2048 -smp 1 \
+  -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
+  -drive file=work/results.img,format=raw,if=floppy \
+  -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
+  -boot order=cd -display none -parallel none \
+  -serial unix:$XDG_RUNTIME_DIR/qemu-serial.sock,server=on,wait=off \
+  -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
+  -chardev null,id=ch0 -device virtio-serial-pci \
+  -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
+  -usb -device usb-tablet \
+  > work/qemu-stdout.log 2> work/qemu-stderr.log &
+qemu_pid=$!
+python3 scripts/kd_ack.py $XDG_RUNTIME_DIR/qemu-serial.sock "$qemu_pid" work/kd-text.log &
+kd_pid=$!
+wait "$qemu_pid"
+wait "$kd_pid"
 mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
 cat work/RCRESULT.TXT
 ```
