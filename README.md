@@ -64,7 +64,7 @@ mcopy -i work/results.img floppy/MVMSETUP.CMD floppy/EXITB.CMD floppy/EXIT5.CMD 
 qemu-img create -f qcow2 work/install.qcow2 20G
 python3 scripts/kd_ack.py "$XDG_RUNTIME_DIR/qemu-serial.sock" work/kd-text.log &
 kd_pid=$!
-until [ -S "$XDG_RUNTIME_DIR/qemu-serial.sock" ]; do sleep 0.1; done
+until [ -f "$XDG_RUNTIME_DIR/qemu-serial.sock.ready" ]; do sleep 0.1; done
 qemu-system-x86_64 \
   -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
   -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \

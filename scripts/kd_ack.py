@@ -22,6 +22,7 @@ def main() -> None:
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(sock_path))
     server.listen(1)
+    Path(str(sock_path) + ".ready").write_text("ready\n")
     server.settimeout(900)
     connection, _address = server.accept()
     server.close()
