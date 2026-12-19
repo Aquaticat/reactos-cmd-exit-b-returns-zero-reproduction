@@ -68,18 +68,18 @@ jobs:
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
           "$QEMU_BIN" \
-            -accel kvm -cpu "$QEMU_CPU" -machine pc,usb=off,acpi=on -m "$QEMU_MEMORY" -smp 1 \
+            -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -parallel none \
+            -boot order=cd -display none -monitor none -parallel none \
             -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=off \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
           python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" "$qemu_pid" work/kd-text.log &
           kd_pid=$!
-          timeout 600 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
@@ -156,18 +156,18 @@ jobs:
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
           "$QEMU_BIN" \
-            -accel kvm -cpu "$QEMU_CPU" -machine pc,usb=off,acpi=on -m "$QEMU_MEMORY" -smp 1 \
+            -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -parallel none \
+            -boot order=cd -display none -monitor none -parallel none \
             -serial "unix:$RUNNER_TEMP/qemu-serial.sock",server=on,wait=off \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
           python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" "$qemu_pid" work/kd-text.log &
           kd_pid=$!
-          timeout 600 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true

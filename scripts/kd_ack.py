@@ -30,7 +30,15 @@ def main() -> None:
 
     connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     connection.settimeout(1)
-    connection.connect(str(sock_path))
+    while True:
+        try:
+            connection.connect(str(sock_path))
+            break
+        except OSError:
+            if time.monotonic() > deadline:
+                log_path.write_text("could not connect to serial socket\n")
+                return
+            time.sleep(0.1)
     connection.setblocking(False)
     buffer = bytearray()
     log_lines: list[str] = []
@@ -88,9 +96,10 @@ def main() -> None:
                 log_lines.append(chunk.decode("latin1"))
             if len(log_lines) > 4000:
                 del log_lines[:2000]
-            log_path.write_text(
-                "".join(log_lines) + f"\n[packets acked: {packets}]\n"
-            )
+            if packets % 50 == 0:
+                log_path.write_text(
+                    "".join(log_lines) + f"\n[packets acked: {packets}]\n"
+                )
             if packet_type in (1, 7):
                 state = bytearray(128)
                 struct.pack_into("<I", state, 0, 0x3136)
@@ -100,7 +109,7 @@ def main() -> None:
                 except OSError:
                     break
                 remote_id ^= 1
-        time.sleep(0.005)
+        time.sleep(0.001)
     log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
     connection.close()
 
