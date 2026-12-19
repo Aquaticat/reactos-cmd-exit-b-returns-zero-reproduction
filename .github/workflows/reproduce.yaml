@@ -1,13 +1,10 @@
 name: Reproduce cmd /c file.cmd exit /b 7 status
 
-# Boots the pinned ReactOS build under QEMU with KVM, installs it unattended,
-# and runs a batch file ending with `exit /b 7` through `cmd.exe /d /c <file>`.
-# The setup and control steps must pass. The final asserting step is red when
-# the bug reproduces: ReactOS returns status 0 instead of 7.
-#
-# The nightly x64 debug build writes an installed boot menu that defaults to
-# /DEBUG on COM1; scripts/prepare_iso.py replaces that embedded setup option
-# with /NODEBUG so the installed system boots headlessly.
+# Installs the pinned ReactOS build unattended on a raw IDE disk, patches the
+# installed boot menu to /NODEBUG, boots it, and runs command files ending with
+# `exit /b 7`, `exit 5`, and a failing command through `cmd.exe /d /c <file>`.
+# Setup and control steps must pass. The final asserting step is red when the
+# bug reproduces: ReactOS returns status 0 instead of 7.
 
 on:
   push:
@@ -17,26 +14,48 @@ permissions:
   contents: read
 
 jobs:
-  nightly:
-    name: ReactOS nightly 0.4.17-dev-1443-ga9f9b6b x64 cmd exit /b 7
+  reproduce:
+    name: ReactOS ${{ matrix.label }} cmd exit /b 7
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: nightly 0.4.17-dev-1443-ga9f9b6b x64
+            url: https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z
+            sha256: 40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7
+            arch: amd64
+            qemu_bin: qemu-system-x86_64
+            qemu_cpu: Nehalem
+            memory_install: "2048"
+            memory_boot: "3072"
+            disk_size: 10G
+          - label: 0.4.16 release i386
+            url: https://github.com/reactos/reactos/releases/download/0.4.16-release/ReactOS-0.4.16-i386.zip
+            sha256: e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a
+            arch: i386
+            qemu_bin: qemu-system-i386
+            qemu_cpu: qemu32
+            memory_install: "1024"
+            memory_boot: "1024"
+            disk_size: 10G
 
     env:
-      REACTOS_URL: https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z
-      REACTOS_SHA256: 40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7
-      REACTOS_ARCH: amd64
-      QEMU_BIN: qemu-system-x86_64
-      QEMU_CPU: Nehalem
-      QEMU_MEMORY: "2048"
-      DISK_SIZE: 10G
-      QEMU_EXTRA: -nic none
+      REACTOS_URL: ${{ matrix.url }}
+      REACTOS_SHA256: ${{ matrix.sha256 }}
+      REACTOS_ARCH: ${{ matrix.arch }}
+      QEMU_BIN: ${{ matrix.qemu_bin }}
+      QEMU_CPU: ${{ matrix.qemu_cpu }}
+      QEMU_MEMORY_INSTALL: ${{ matrix.memory_install }}
+      QEMU_MEMORY_BOOT: ${{ matrix.memory_boot }}
+      DISK_SIZE: ${{ matrix.disk_size }}
 
     steps:
       - name: Check out this reproduction
         uses: actions/checkout@v4
 
-      - name: Install QEMU and media tools
+      - name: Install QEMU and disk tools
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full mtools
@@ -47,37 +66,37 @@ jobs:
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
-          qemu-system-x86_64 --version | head -n 1
+          "$QEMU_BIN" --version | head -n 1
 
-      - name: Download and verify the pinned ReactOS nightly
+      - name: Download and verify the pinned ReactOS build
         run: |
           mkdir -p work
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
-      - name: Prepare unattended boot ISO, test CD, and results floppy
+      - name: Prepare unattended boot ISO and raw install disk
         run: |
           python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
           truncate -s "$DISK_SIZE" work/install.img
 
-      - name: Install ReactOS text setup unattended on a raw IDE disk
+      - name: Install ReactOS text setup unattended on the raw IDE disk
         run: |
           timeout --signal=TERM --kill-after=10 300 "$QEMU_BIN" \
-            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY" \
+            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_INSTALL" \
             -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -boot order=c,once=d -no-reboot \
             > work/install-qemu.log 2>&1
 
-      - name: Patch the installed boot menu to /NODEBUG
+      - name: Patch the installed boot menu to /NODEBUG and copy test files
         run: |
           python3 scripts/patch_installed_loader.py work/install.img case-files
 
       - name: Boot installed ReactOS and run the command files
         run: |
           "$QEMU_BIN" \
-            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m 3072 \
+            -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
             -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -boot order=c \
@@ -107,125 +126,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostics-${{ github.job }}
+          name: diagnostics-${{ matrix.arch }}
           path: |
-            work/screen-*.png
             work/screen-*.png
             work/install-qemu.log
             work/boot-qemu.log
             work/boot-qemu-stderr.log
             work/RCRESULT.TXT
-          if-no-files-found: ignore
-
-      - name: "Check setup: guest reached first logon and wrote results"
-        run: |
-          cat work/RCRESULT.TXT
-          grep -F 'results-end' work/RCRESULT.TXT
-
-      - name: "Control: exit 5 returns 5, missing command returns 1, echo returns 0"
-        run: |
-          grep -F 'direct-exit=5' work/RCRESULT.TXT
-          grep -F 'direct-fail=1' work/RCRESULT.TXT
-          grep -F 'direct-ok=0' work/RCRESULT.TXT
-
-      - name: "Assert: cmd.exe /d /c file.cmd returns exit /b 7"
-        run: |
-          cat work/RCRESULT.TXT
-          grep -F 'direct-exit-b=7' work/RCRESULT.TXT
-          grep -F 'call-exit-b=7' work/RCRESULT.TXT
-
-  release-0-4-16:
-    name: ReactOS 0.4.16 release i386 cmd exit /b 7
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-
-    env:
-      REACTOS_URL: https://github.com/reactos/reactos/releases/download/0.4.16-release/ReactOS-0.4.16-i386.zip
-      REACTOS_SHA256: e5851510cf5b79ef51a76b8155dd5ef7faca1155f44d0a1d41c35b77ece4ce2a
-      REACTOS_ARCH: i386
-      QEMU_BIN: qemu-system-i386
-      QEMU_CPU: qemu32
-      QEMU_MEMORY: "1024"
-      DISK_SIZE: 10G
-      QEMU_EXTRA: -nic none
-
-    steps:
-      - name: Check out this reproduction
-        uses: actions/checkout@v4
-
-      - name: Install QEMU and media tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full genisoimage mtools
-
-      - name: Enable KVM access for the runner user
-        run: |
-          ls -l /dev/kvm
-          sudo chmod 666 /dev/kvm
-          test -r /dev/kvm
-          test -w /dev/kvm
-          qemu-system-i386 --version | head -n 1
-
-      - name: Download and verify the pinned ReactOS release
-        run: |
-          mkdir -p work
-          curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
-          echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
-
-      - name: Prepare unattended boot ISO, test CD, and results floppy
-        run: |
-          python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
-          genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso case-files
-          truncate -s 1440K work/results.img
-          mformat -i work/results.img ::
-          printf 'results\r\n' > work/RCRESULT.TXT
-          mcopy -i work/results.img work/RCRESULT.TXT ::
-          qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
-
-      - name: Boot ReactOS, install unattended, and run the command files
-        run: |
-          "$QEMU_BIN" \
-            -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
-            -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=floppy \
-            -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off -serial file:work/serial.log -parallel none \
-            $QEMU_EXTRA \
-            > work/qemu-stdout.log 2> work/qemu-stderr.log &
-          qemu_pid=$!
-          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
-          monitor_pid=$!
-          deadline=$((SECONDS + 180))
-          while [ $SECONDS -lt $deadline ]; do
-            if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-            if grep -Eaq 'done-marker-[A-Za-z0-9]' work/results.img; then
-              sleep 2
-              break
-            fi
-            sleep 2
-          done
-          if kill -0 "$qemu_pid" 2>/dev/null; then
-            kill "$qemu_pid"
-            wait "$qemu_pid" || true
-          fi
-          wait "$monitor_pid" || true
-          cat work/qemu-stderr.log
-          wc -c work/serial.log || true
-          tail -c 500 work/serial.log | strings | tail -5 || true
-          mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
-          cat work/RCRESULT.TXT
-
-      - name: Upload diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnostics-${{ github.job }}
-          path: |
-            work/screen-*.png
-            work/serial.log
-            work/RCRESULT.TXT
-            work/qemu-stderr.log
           if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"

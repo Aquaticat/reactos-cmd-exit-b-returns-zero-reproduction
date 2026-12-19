@@ -20,26 +20,24 @@ prepared for ReactOS Jira (project CORE, Shell component, cmd module).
 
 ## What the workflow does
 
-The GitHub Actions workflow `Reproduce cmd /c file.cmd exit /b 7 status` runs two
-jobs on `ubuntu-26.04` with KVM access: the nightly x64 debug build and the
+The GitHub Actions workflow `Reproduce cmd /c file.cmd exit /b 7 status` runs
+two jobs on `ubuntu-26.04` with KVM access: the nightly x64 debug build and the
 `0.4.16-release` i386 build. Each job:
 
 1. Downloads its pinned archive and checks it by SHA-256.
 2. Patches the boot ISO's `freeldr.ini` and `amd64/unattend.inf` or
-   `i386/unattend.inf` in place, so setup installs unattended to the first IDE
-   disk with no key pressed.
-3. Builds a small test CD holding `MVMSETUP.CMD` and the command files under
-   test, and a 1.44 MB floppy image holding a precreated `RCRESULT.TXT`.
-4. Boots the patched ISO under QEMU with `-accel kvm`, installs ReactOS, and at
-   first logon runs the command files through `cmd.exe /d /c <file>`, writing
-   each observed status to `A:\RCRESULT.TXT`, then shuts the guest down.
-5. Fails on the final asserting step when the statuses do not match the expected
-   Windows behaviour.
-
-The nightly debug build's setup writes an installed boot menu whose default
-entry uses `/DEBUG` on COM1. `scripts/prepare_iso.py` replaces that embedded
-setup option string in the ISO with `/NODEBUG`, so the installed system boots
-headlessly without a debugger.
+   `i386/unattend.inf` in place, so setup installs unattended to the first disk
+   with no key pressed.
+3. Runs text-mode setup on a 10 GB raw IDE disk with `-no-reboot`, so QEMU
+   exits when setup requests its reboot.
+4. Replaces `C:\freeldr.ini` on the installed disk with a `/NODEBUG` boot menu
+   and copies `MVMSETUP.CMD` and the command files under test to `C:\`, using
+   mtools on the disk's FAT partition.
+5. Boots the installed disk alone, completes the GUI setup, and at first logon
+   runs the command files through `cmd.exe /d /c <file>`, writing each observed
+   status to `C:\RCRESULT.TXT`, then shuts the guest down.
+6. Copies `C:\RCRESULT.TXT` to the runner and fails on the final asserting step
+   when the statuses do not match the expected Windows behaviour.
 
 The control step expects `exit 5` to return 5, a missing command to return 1, and
 a file that echoes to return 0. The asserting step expects `exit /b 7` to return
@@ -49,7 +47,7 @@ setup and controls pass.
 
 ## Run locally
 
-Requires Linux with `/dev/kvm`, QEMU, `7z`, `genisoimage`, `mtools`, `qemu-img`, Python 3,
+Requires Linux with `/dev/kvm`, QEMU, `7z`, `mtools`, `qemu-img`, Python 3,
 `curl`, and `sha256sum`:
 
 ```sh
@@ -57,24 +55,25 @@ mkdir -p work
 curl -fSL -o work/reactos.7z https://iso.reactos.org/bootcd/reactos-bootcd-0.4.17-dev-1443-ga9f9b6b-x64-msvc-win-dbg.7z
 echo '40fb3edf4d69ee9723c1faab3bb288a98367a77f8a73076966a086646c0871c7  work/reactos.7z' | sha256sum --check -
 python3 scripts/prepare_iso.py work/reactos.7z work amd64
-genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso case-files
-truncate -s 1440K work/results.img
-mformat -i work/results.img ::
-printf 'results\r\n' > work/RCRESULT.TXT
-mcopy -i work/results.img work/RCRESULT.TXT ::
-qemu-img create -f qcow2 work/install.qcow2 20G
-qemu-system-x86_64 \
-  -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
-  -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-  -drive file=work/results.img,format=raw,if=floppy \
+truncate -s 10G work/install.img
+timeout --signal=TERM --kill-after=10 300 qemu-system-x86_64 \
+  -nodefaults -machine pc,accel=kvm -cpu Nehalem -smp 1 -m 2048 \
+  -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
+  -drive file=work/install.img,format=raw,if=ide,index=0 \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-  -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-  -boot order=cd -display none -monitor none -serial none -parallel none \
-  -nic none \
-  > work/qemu-stdout.log 2> work/qemu-stderr.log
-mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
+  -boot order=c,once=d -no-reboot
+python3 scripts/patch_installed_loader.py work/install.img case-files
+qemu-system-x86_64 \
+  -nodefaults -machine pc,accel=kvm -cpu Nehalem -smp 1 -m 3072 \
+  -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
+  -drive file=work/install.img,format=raw,if=ide,index=0 \
+  -boot order=c
+python3 scripts/read_results.py work/install.img work/RCRESULT.TXT
 cat work/RCRESULT.TXT
 ```
+
+The local boot runs until the guest shuts down; press Ctrl+C if the guest does
+not power off after writing `C:\RCRESULT.TXT`.
 
 On the affected build `RCRESULT.TXT` contains:
 
