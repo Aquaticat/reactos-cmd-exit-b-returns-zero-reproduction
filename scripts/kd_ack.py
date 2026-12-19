@@ -35,6 +35,7 @@ def main() -> None:
     buffer = bytearray()
     log_lines: list[str] = []
     packets = 0
+    remote_id = 0x80800000
     started = time.monotonic()
     while time.monotonic() - started < 330:
         try:
@@ -81,6 +82,7 @@ def main() -> None:
             except OSError:
                 break
             packets += 1
+            log_lines.append(f"[packet type={packet_type} bytes={byte_count} id={packet_id:#x}]\n")
             text = re.findall(rb"[ -~\r\n\t]{4,}", payload)
             for chunk in text:
                 log_lines.append(chunk.decode("latin1"))
@@ -89,6 +91,15 @@ def main() -> None:
             log_path.write_text(
                 "".join(log_lines) + f"\n[packets acked: {packets}]\n"
             )
+            if packet_type in (1, 7):
+                state = bytearray(128)
+                struct.pack_into("<I", state, 0, 0x3136)
+                state_header = struct.pack("<IHHII", 0x30303030, 2, len(state), remote_id, sum(state) & 0xFFFFFFFF)
+                try:
+                    connection.sendall(state_header + bytes(state) + bytes([TRAILING]))
+                except OSError:
+                    break
+                remote_id ^= 1
         time.sleep(0.005)
     log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
     connection.close()
