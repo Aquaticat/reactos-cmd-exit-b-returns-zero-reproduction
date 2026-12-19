@@ -51,23 +51,19 @@ jobs:
       - name: Prepare unattended boot ISO, test CD, and results disk
         run: |
           python3 scripts/prepare_iso.py work/reactos.7z work
-          genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso test-cd
           truncate -s 1440K work/results.img
           mformat -i work/results.img ::
           printf 'results\r\n' > work/RCRESULT.TXT
-          mcopy -i work/results.img work/RCRESULT.TXT ::RCRESULT.TXT
+          mcopy -i work/results.img test-cd/MVMSETUP.CMD test-cd/EXITB.CMD test-cd/EXIT5.CMD test-cd/FAIL.CMD test-cd/OK.CMD work/RCRESULT.TXT ::
           qemu-img create -f qcow2 work/install.qcow2 10G
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
           qemu-system-x86_64 \
             -accel kvm -cpu host -machine pc -m 2048 -smp 1 \
-            -drive file=work/install.qcow2,format=qcow2,if=none,id=drive0 \
-            -device ich9-ahci,id=sata0 \
-            -device ide-hd,drive=drive0,bus=sata0.0 \
+            -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -serial none -nic none \
             -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &

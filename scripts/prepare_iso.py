@@ -51,7 +51,7 @@ UNATTEND_INF = "\r\n".join(
         "InstallationType = 0",
         "",
         "[GuiRunOnce]",
-        r"%SystemRoot%\system32\cmd.exe /c for %d in (D E F G H) do if exist %d:\MVMSETUP.CMD %d:\MVMSETUP.CMD",
+        r"%SystemRoot%\system32\cmd.exe /c for %d in (A D E F G H) do if exist %d:\MVMSETUP.CMD %d:\MVMSETUP.CMD",
         "",
         "[Shell]",
         "DefaultThemesOff = yes",
