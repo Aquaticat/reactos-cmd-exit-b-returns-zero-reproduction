@@ -112,7 +112,9 @@ def main() -> None:
             handle.seek(only_offset(iso_bytes, original, name))
             handle.write(replacement)
 
-    print(f"patched ISO written to {iso_path}")
+    final_iso = work / "boot.iso"
+    iso_path.rename(final_iso)
+    print(f"patched ISO written to {final_iso}")
 
 
 if __name__ == "__main__":
