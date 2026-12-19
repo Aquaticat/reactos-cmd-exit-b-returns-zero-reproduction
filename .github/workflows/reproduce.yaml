@@ -97,13 +97,11 @@ jobs:
         run: |
           "$QEMU_BIN" \
             -nodefaults -machine pc,accel=kvm -cpu "$QEMU_CPU" -smp 1 -m "$QEMU_MEMORY_BOOT" \
-            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
+            -serial none -nic user,model=virtio-net-pci -vga std -display none -monitor none \
             -drive file=work/install.img,format=raw,if=ide,index=0 \
             -boot order=c \
             > work/boot-qemu.log 2> work/boot-qemu-stderr.log &
           qemu_pid=$!
-          python3 scripts/monitor_qemu.py "$RUNNER_TEMP/qemu-monitor.sock" "$qemu_pid" work &
-          monitor_pid=$!
           if python3 scripts/poll_results.py work/install.img "$qemu_pid" 300; then
             sleep 8
           fi
@@ -111,23 +109,9 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
-          wait "$monitor_pid" || true
           cat work/boot-qemu-stderr.log
           python3 scripts/read_results.py work/install.img work/RCRESULT.TXT
           cat work/RCRESULT.TXT
-
-      - name: Upload diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: diagnostics-${{ matrix.arch }}
-          path: |
-            work/screen-*.png
-            work/install-qemu.log
-            work/boot-qemu.log
-            work/boot-qemu-stderr.log
-            work/RCRESULT.TXT
-          if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
         run: |
