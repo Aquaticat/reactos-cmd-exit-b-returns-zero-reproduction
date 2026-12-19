@@ -79,16 +79,13 @@ jobs:
           qemu_pid=$!
           python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" "$qemu_pid" work/kd-text.log &
           kd_pid=$!
-          timeout 150 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
           wait "$kd_pid" || true
           cat work/qemu-stderr.log
-          echo KDLOG
-          wc -c work/kd-text.log || true
-          tail -20 work/kd-text.log || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
 
@@ -170,16 +167,13 @@ jobs:
           qemu_pid=$!
           python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" "$qemu_pid" work/kd-text.log &
           kd_pid=$!
-          timeout 150 tail --pid="$qemu_pid" --follow /dev/null || true
+          timeout 420 tail --pid="$qemu_pid" --follow /dev/null || true
           if kill -0 "$qemu_pid" 2>/dev/null; then
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
           wait "$kd_pid" || true
           cat work/qemu-stderr.log
-          echo KDLOG
-          wc -c work/kd-text.log || true
-          tail -20 work/kd-text.log || true
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
 

@@ -67,7 +67,7 @@ qemu-system-x86_64 \
   -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
   -drive file=work/results.img,format=raw,if=floppy \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-  -boot order=cd -display none -parallel none \
+  -boot order=cd -display none -monitor none -parallel none \
   -serial unix:$XDG_RUNTIME_DIR/qemu-serial.sock,server=on,wait=off \
   -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
   -chardev null,id=ch0 -device virtio-serial-pci \
