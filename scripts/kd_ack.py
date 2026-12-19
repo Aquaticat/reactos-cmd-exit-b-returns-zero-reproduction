@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Listen on a Unix socket for ReactOS KD packets, answer them, and log their text."""
+"""Listen on a Unix socket for ReactOS KD packets and answer them."""
 
 from pathlib import Path
-import re
 import socket
 import struct
 import sys
@@ -14,10 +13,9 @@ TRAILING = 0xAA
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: kd_ack.py <serial.sock> <log-file>")
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: kd_ack.py <serial.sock>")
     sock_path = Path(sys.argv[1]).resolve()
-    log_path = Path(sys.argv[2]).resolve()
 
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(str(sock_path))
@@ -26,23 +24,20 @@ def main() -> None:
     server.settimeout(900)
     connection, _address = server.accept()
     server.close()
-    connection.setblocking(False)
+    connection.settimeout(1)
     buffer = bytearray()
-    log_lines: list[str] = []
-    packets = 0
     remote_id = 0x80800000
     started = time.monotonic()
     while time.monotonic() - started < 900:
         try:
             data = connection.recv(65536)
-            if not data:
-                break
-            buffer.extend(data)
-        except BlockingIOError:
-            pass
+        except socket.timeout:
+            continue
         except OSError:
             break
-
+        if not data:
+            break
+        buffer.extend(data)
         while True:
             leader_pos = -1
             for candidate in (PACKET_LEADER, CONTROL_LEADER):
@@ -73,15 +68,6 @@ def main() -> None:
                 connection.sendall(ack)
             except OSError:
                 break
-            packets += 1
-            log_lines.append(f"[packet type={packet_type} bytes={byte_count} id={packet_id:#x}]\n")
-            text = re.findall(rb"[ -~\r\n\t]{4,}", payload)
-            for chunk in text:
-                log_lines.append(chunk.decode("latin1"))
-            if len(log_lines) > 4000:
-                del log_lines[:2000]
-            if packets % 50 == 0:
-                log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
             if packet_type in (1, 7):
                 state = bytearray(128)
                 struct.pack_into("<I", state, 0, 0x3136)
@@ -91,8 +77,6 @@ def main() -> None:
                 except OSError:
                     break
                 remote_id ^= 1
-        time.sleep(0.001)
-    log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
     connection.close()
 
 

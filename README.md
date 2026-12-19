@@ -63,7 +63,7 @@ mformat -i work/results.img ::
 printf 'results\r\n' > work/RCRESULT.TXT
 mcopy -i work/results.img work/RCRESULT.TXT ::
 qemu-img create -f qcow2 work/install.qcow2 20G
-python3 scripts/kd_ack.py "$XDG_RUNTIME_DIR/qemu-serial.sock" work/kd-text.log &
+python3 scripts/kd_ack.py "$XDG_RUNTIME_DIR/qemu-serial.sock" &
 kd_pid=$!
 until [ -f "$XDG_RUNTIME_DIR/qemu-serial.sock.ready" ]; do sleep 0.1; done
 qemu-system-x86_64 \

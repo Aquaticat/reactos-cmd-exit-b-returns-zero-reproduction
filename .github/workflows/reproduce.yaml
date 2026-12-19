@@ -68,7 +68,7 @@ jobs:
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
-          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" work/kd-text.log &
+          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" &
           kd_pid=$!
           for attempt in $(seq 1 100); do
             if [ -f "$RUNNER_TEMP/qemu-serial.sock.ready" ]; then break; fi
@@ -171,7 +171,7 @@ jobs:
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
-          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" work/kd-text.log &
+          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" &
           kd_pid=$!
           for attempt in $(seq 1 100); do
             if [ -f "$RUNNER_TEMP/qemu-serial.sock.ready" ]; then break; fi
