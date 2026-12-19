@@ -40,7 +40,7 @@ jobs:
       - name: Install QEMU and media tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full genisoimage mtools
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full genisoimage dosfstools mtools
 
       - name: Enable KVM access for the runner user
         run: |
@@ -56,12 +56,12 @@ jobs:
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
-      - name: Prepare unattended boot ISO, test CD, and results floppy
+      - name: Prepare unattended boot ISO, test CD, and results disk
         run: |
           python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
           genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso case-files
-          truncate -s 1440K work/results.img
-          mformat -i work/results.img ::
+          truncate -s 16M work/results.img
+          mkfs.vfat -F 16 -n RCRESULT work/results.img
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img work/RCRESULT.TXT ::
           qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
@@ -78,7 +78,7 @@ jobs:
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=floppy \
+            -drive file=work/results.img,format=raw,if=ide,index=1 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -monitor none -parallel none \
@@ -143,7 +143,7 @@ jobs:
       - name: Install QEMU and media tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full genisoimage mtools
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils p7zip-full genisoimage dosfstools mtools
 
       - name: Enable KVM access for the runner user
         run: |
@@ -159,12 +159,12 @@ jobs:
           curl -fSL --retry 3 -o work/reactos-archive "$REACTOS_URL"
           echo "$REACTOS_SHA256  work/reactos-archive" | sha256sum --check -
 
-      - name: Prepare unattended boot ISO, test CD, and results floppy
+      - name: Prepare unattended boot ISO, test CD, and results disk
         run: |
           python3 scripts/prepare_iso.py work/reactos-archive work "$REACTOS_ARCH"
           genisoimage -quiet -iso-level 1 -V RCTESTS -o work/test-cd.iso case-files
-          truncate -s 1440K work/results.img
-          mformat -i work/results.img ::
+          truncate -s 16M work/results.img
+          mkfs.vfat -F 16 -n RCRESULT work/results.img
           printf 'results\r\n' > work/RCRESULT.TXT
           mcopy -i work/results.img work/RCRESULT.TXT ::
           qemu-img create -f qcow2 work/install.qcow2 "$DISK_SIZE"
@@ -181,7 +181,7 @@ jobs:
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -drive file=work/results.img,format=raw,if=floppy \
+            -drive file=work/results.img,format=raw,if=ide,index=1 \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -monitor none -parallel none \
