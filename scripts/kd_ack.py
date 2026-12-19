@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Answer ReactOS KD packets on a QEMU serial socket and log their text."""
+"""Listen on a Unix socket for ReactOS KD packets, answer them, and log their text."""
 
-import os
 from pathlib import Path
 import re
 import socket
@@ -15,32 +14,17 @@ TRAILING = 0xAA
 
 
 def main() -> None:
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: kd_ack.py <serial.sock> <qemu-pid> <log-file>")
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: kd_ack.py <serial.sock> <log-file>")
     sock_path = Path(sys.argv[1]).resolve()
-    qemu_pid = int(sys.argv[2])
-    log_path = Path(sys.argv[3]).resolve()
+    log_path = Path(sys.argv[2]).resolve()
 
-    deadline = time.monotonic() + 30
-    while not sock_path.exists():
-        if time.monotonic() > deadline:
-            log_path.write_text("serial socket never appeared\n")
-            return
-        time.sleep(0.2)
-
-    connection = None
-    while connection is None:
-        attempt = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        attempt.settimeout(1)
-        try:
-            attempt.connect(str(sock_path))
-            connection = attempt
-        except OSError:
-            attempt.close()
-            if time.monotonic() > deadline:
-                log_path.write_text("could not connect to serial socket\n")
-                return
-            time.sleep(0.1)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(sock_path))
+    server.listen(1)
+    server.settimeout(900)
+    connection, _address = server.accept()
+    server.close()
     connection.setblocking(False)
     buffer = bytearray()
     log_lines: list[str] = []
@@ -48,10 +32,6 @@ def main() -> None:
     remote_id = 0x80800000
     started = time.monotonic()
     while time.monotonic() - started < 900:
-        try:
-            os.kill(qemu_pid, 0)
-        except OSError:
-            break
         try:
             data = connection.recv(65536)
             if not data:
@@ -100,9 +80,7 @@ def main() -> None:
             if len(log_lines) > 4000:
                 del log_lines[:2000]
             if packets % 50 == 0:
-                log_path.write_text(
-                    "".join(log_lines) + f"\n[packets acked: {packets}]\n"
-                )
+                log_path.write_text("".join(log_lines) + f"\n[packets acked: {packets}]\n")
             if packet_type in (1, 7):
                 state = bytearray(128)
                 struct.pack_into("<I", state, 0, 0x3136)

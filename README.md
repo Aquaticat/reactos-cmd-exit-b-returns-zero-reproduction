@@ -62,22 +62,21 @@ mformat -i work/results.img ::
 printf 'results\r\n' > work/RCRESULT.TXT
 mcopy -i work/results.img floppy/MVMSETUP.CMD floppy/EXITB.CMD floppy/EXIT5.CMD floppy/FAIL.CMD floppy/OK.CMD work/RCRESULT.TXT ::
 qemu-img create -f qcow2 work/install.qcow2 20G
+python3 scripts/kd_ack.py "$XDG_RUNTIME_DIR/qemu-serial.sock" work/kd-text.log &
+kd_pid=$!
+until [ -S "$XDG_RUNTIME_DIR/qemu-serial.sock" ]; do sleep 0.1; done
 qemu-system-x86_64 \
-  -accel kvm -cpu qemu64 -machine pc,usb=off,acpi=on -m 2048 -smp 1 \
+  -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
   -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
   -drive file=work/results.img,format=raw,if=floppy \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
   -boot order=cd -display none -monitor none -parallel none \
-  -serial unix:$XDG_RUNTIME_DIR/qemu-serial.sock,server=on,wait=off \
+  -serial unix:$XDG_RUNTIME_DIR/qemu-serial.sock \
   -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
   -chardev null,id=ch0 -device virtio-serial-pci \
   -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
   -usb -device usb-tablet \
-  > work/qemu-stdout.log 2> work/qemu-stderr.log &
-qemu_pid=$!
-python3 scripts/kd_ack.py $XDG_RUNTIME_DIR/qemu-serial.sock "$qemu_pid" work/kd-text.log &
-kd_pid=$!
-wait "$qemu_pid"
+  > work/qemu-stdout.log 2> work/qemu-stderr.log
 wait "$kd_pid"
 mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
 cat work/RCRESULT.TXT
