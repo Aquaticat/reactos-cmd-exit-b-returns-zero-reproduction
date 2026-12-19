@@ -62,8 +62,10 @@ jobs:
         run: |
           qemu-system-x86_64 \
             -accel kvm -cpu host -machine pc -m 2048 -smp 1 \
-            -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
-            -fda work/results.img \
+            -drive file=work/install.qcow2,format=qcow2,if=none,id=drive0 \
+            -device ich9-ahci,id=sata0 \
+            -device ide-hd,drive=drive0,bus=sata0.0 \
+            -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
             -boot order=cd -display none -serial none -nic none \
