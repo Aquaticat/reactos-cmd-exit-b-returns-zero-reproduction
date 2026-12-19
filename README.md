@@ -70,10 +70,7 @@ qemu-system-x86_64 \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
   -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
   -boot order=cd -display none -monitor none -serial none -parallel none \
-  -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
-  -chardev null,id=ch0 -device virtio-serial-pci \
-  -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
-  -usb -device usb-tablet \
+  -nic none \
   > work/qemu-stdout.log 2> work/qemu-stderr.log
 mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
 cat work/RCRESULT.TXT

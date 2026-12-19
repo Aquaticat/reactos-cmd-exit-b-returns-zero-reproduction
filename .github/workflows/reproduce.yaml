@@ -30,7 +30,7 @@ jobs:
       QEMU_CPU: qemu64
       QEMU_MEMORY: "2048"
       DISK_SIZE: 20G
-      QEMU_EXTRA: -netdev user,id=net0 -device virtio-net-pci,netdev=net0 -chardev null,id=ch0 -device virtio-serial-pci -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 -usb -device usb-tablet
+      QEMU_EXTRA: -nic none
 
     steps:
       - name: Check out this reproduction
