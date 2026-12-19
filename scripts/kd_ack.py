@@ -28,13 +28,15 @@ def main() -> None:
             return
         time.sleep(0.2)
 
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.settimeout(1)
-    while True:
+    connection = None
+    while connection is None:
+        attempt = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        attempt.settimeout(1)
         try:
-            connection.connect(str(sock_path))
-            break
+            attempt.connect(str(sock_path))
+            connection = attempt
         except OSError:
+            attempt.close()
             if time.monotonic() > deadline:
                 log_path.write_text("could not connect to serial socket\n")
                 return
