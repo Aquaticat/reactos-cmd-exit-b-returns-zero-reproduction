@@ -20,4 +20,5 @@ echo direct-ok=%RC% >> "%OUT%"
 set RC=%errorlevel%
 echo call-exit-b=%RC% >> "%OUT%"
 echo results-end >> "%OUT%"
+echo done-marker-%COMPUTERNAME% >> "%OUT%"
 shutdown -s -t 0

@@ -92,6 +92,7 @@ direct-fail=1
 direct-ok=0
 call-exit-b=0
 results-end
+done-marker-ROSTEST
 ```
 
 ## Disclosure

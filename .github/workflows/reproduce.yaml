@@ -87,7 +87,7 @@ jobs:
           deadline=$((SECONDS + 420))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-            if grep -aq 'results-end' work/results.img; then
+            if grep -aq 'done-marker-ROSTEST' work/results.img; then
               sleep 2
               break
             fi
@@ -188,7 +188,7 @@ jobs:
           deadline=$((SECONDS + 420))
           while [ $SECONDS -lt $deadline ]; do
             if ! kill -0 "$qemu_pid" 2>/dev/null; then break; fi
-            if grep -aq 'results-end' work/results.img; then
+            if grep -aq 'done-marker-ROSTEST' work/results.img; then
               sleep 2
               break
             fi
