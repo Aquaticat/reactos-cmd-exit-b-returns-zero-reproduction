@@ -64,7 +64,7 @@ jobs:
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
-            -boot order=cd -display none -serial none -nic none \
+            -boot order=cd -display none -serial file:work/serial.log -nic none \
             -monitor unix:"$RUNNER_TEMP/qemu-monitor.sock",server=on,wait=off \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
@@ -90,6 +90,7 @@ jobs:
             work/monitor.log
             work/RCRESULT.TXT
             work/qemu-stderr.log
+            work/serial.log
           if-no-files-found: ignore
 
       - name: "Check setup: guest reached first logon and wrote results"
