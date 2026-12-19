@@ -36,10 +36,10 @@ jobs on `ubuntu-26.04` with KVM access: the nightly x64 debug build and the
 5. Fails on the final asserting step when the statuses do not match the expected
    Windows behaviour.
 
-The nightly debug build's installed boot menu defaults to `/DEBUG` on COM1. In
-this bare QEMU setup, booting it without a debugger on COM1 hit a kernel
-`STATUS_ASSERTION_FAILURE`; `scripts/kd_ack.py` answers KD packets on the
-serial socket and continues the boot, so the build reaches first logon.
+The nightly debug build's setup writes an installed boot menu whose default
+entry uses `/DEBUG` on COM1. `scripts/prepare_iso.py` replaces that embedded
+setup option string in the ISO with `/NODEBUG`, so the installed system boots
+headlessly without a debugger.
 
 The control step expects `exit 5` to return 5, a missing command to return 1, and
 a file that echoes to return 0. The asserting step expects `exit /b 7` to return
@@ -63,23 +63,18 @@ mformat -i work/results.img ::
 printf 'results\r\n' > work/RCRESULT.TXT
 mcopy -i work/results.img work/RCRESULT.TXT ::
 qemu-img create -f qcow2 work/install.qcow2 20G
-python3 scripts/kd_ack.py "$XDG_RUNTIME_DIR/qemu-serial.sock" &
-kd_pid=$!
-until [ -f "$XDG_RUNTIME_DIR/qemu-serial.sock.ready" ]; do sleep 0.1; done
 qemu-system-x86_64 \
   -accel kvm -cpu qemu64 -machine pc -m 2048 -smp 1 \
   -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
   -drive file=work/results.img,format=raw,if=floppy \
   -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
   -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-  -boot order=cd -display none -monitor none -parallel none \
-  -serial unix:$XDG_RUNTIME_DIR/qemu-serial.sock \
+  -boot order=cd -display none -monitor none -serial none -parallel none \
   -netdev user,id=net0 -device virtio-net-pci,netdev=net0 \
   -chardev null,id=ch0 -device virtio-serial-pci \
   -device virtserialport,chardev=ch0,name=org.qemu.guest_agent.0 \
   -usb -device usb-tablet \
   > work/qemu-stdout.log 2> work/qemu-stderr.log
-wait "$kd_pid"
 mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
 cat work/RCRESULT.TXT
 ```

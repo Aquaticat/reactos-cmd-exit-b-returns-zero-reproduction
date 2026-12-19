@@ -113,6 +113,21 @@ def main() -> None:
             handle.seek(only_offset(iso_bytes, original, name))
             handle.write(replacement)
 
+        debug_options = "/DEBUG /DEBUGPORT=COM1 /BAUDRATE=115200 /SOS".encode("utf-16le")
+        quiet_options = "/NODEBUG".ljust(len(debug_options) // 2).encode("utf-16le")
+        position = 0
+        patched = 0
+        while True:
+            found = iso_bytes.find(debug_options, position)
+            if found == -1:
+                break
+            handle.seek(found)
+            handle.write(quiet_options)
+            patched += 1
+            position = found + len(debug_options)
+        if patched == 0:
+            raise SystemExit("setup debug options string was not found in the ISO")
+
     final_iso = work / "boot.iso"
     iso_path.rename(final_iso)
     print(f"patched ISO written to {final_iso}")

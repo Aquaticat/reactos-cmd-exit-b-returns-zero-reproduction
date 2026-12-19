@@ -5,10 +5,9 @@ name: Reproduce cmd /c file.cmd exit /b 7 status
 # The setup and control steps must pass. The final asserting step is red when
 # the bug reproduces: ReactOS returns status 0 instead of 7.
 #
-# The nightly x64 debug build's installed boot menu defaults to /DEBUG on COM1.
-# In this bare QEMU setup, booting it without a debugger on COM1 hit a kernel
-# assertion; scripts/kd_ack.py answers KD packets on the serial socket and
-# continues the boot, which lets the build reach first logon.
+# The nightly x64 debug build writes an installed boot menu that defaults to
+# /DEBUG on COM1; scripts/prepare_iso.py replaces that embedded setup option
+# with /NODEBUG so the installed system boots headlessly.
 
 on:
   push:
@@ -68,21 +67,13 @@ jobs:
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
-          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" &
-          kd_pid=$!
-          for attempt in $(seq 1 100); do
-            if [ -f "$RUNNER_TEMP/qemu-serial.sock.ready" ]; then break; fi
-            sleep 0.1
-          done
-          test -f "$RUNNER_TEMP/qemu-serial.sock.ready"
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -parallel none \
-            -serial "unix:$RUNNER_TEMP/qemu-serial.sock" \
+            -boot order=cd -display none -monitor none -serial none -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
@@ -99,7 +90,6 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
-          wait "$kd_pid" || true
           cat work/qemu-stderr.log
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
@@ -171,21 +161,13 @@ jobs:
 
       - name: Boot ReactOS, install unattended, and run the command files
         run: |
-          python3 scripts/kd_ack.py "$RUNNER_TEMP/qemu-serial.sock" &
-          kd_pid=$!
-          for attempt in $(seq 1 100); do
-            if [ -f "$RUNNER_TEMP/qemu-serial.sock.ready" ]; then break; fi
-            sleep 0.1
-          done
-          test -f "$RUNNER_TEMP/qemu-serial.sock.ready"
           "$QEMU_BIN" \
             -accel kvm -cpu "$QEMU_CPU" -machine pc -m "$QEMU_MEMORY" -smp 1 \
             -drive file=work/install.qcow2,format=qcow2,if=ide,index=0 \
             -drive file=work/results.img,format=raw,if=floppy \
             -drive file=work/boot.iso,media=cdrom,readonly=on,if=ide,index=2 \
             -drive file=work/test-cd.iso,media=cdrom,readonly=on,if=ide,index=3 \
-            -boot order=cd -display none -monitor none -parallel none \
-            -serial "unix:$RUNNER_TEMP/qemu-serial.sock" \
+            -boot order=cd -display none -monitor none -serial none -parallel none \
             $QEMU_EXTRA \
             > work/qemu-stdout.log 2> work/qemu-stderr.log &
           qemu_pid=$!
@@ -202,7 +184,6 @@ jobs:
             kill "$qemu_pid"
             wait "$qemu_pid" || true
           fi
-          wait "$kd_pid" || true
           cat work/qemu-stderr.log
           mcopy -i work/results.img ::RCRESULT.TXT work/RCRESULT.TXT
           cat work/RCRESULT.TXT
